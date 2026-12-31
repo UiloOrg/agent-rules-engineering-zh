@@ -1,0 +1,154 @@
+---
+name: engineering-code-style
+description: '在写代码、配置 lint 或提交前检查时使用。'
+---
+
+# 代码规范与提交前校验
+
+## 适用
+
+新增子仓、修改 lint 规则、提交代码前先读。
+
+## 关键结论
+
+每个子仓都需要 ESLint + lint-staged；有样式文件的子仓额外配 Stylelint；项目说明与版本只以 `package.json` 为准。
+
+## 采用的体系
+
+完整来源与取舍见前端规范参考文档（`<path>`）。
+
+- Vue：官方风格指南 Priority A/B 强制，Priority C 统一选择。
+- TypeScript：`typescript-eslint` 的 `strict` + `stylistic`。
+- 格式：Prettier 独立负责，ESLint 不承担格式。
+- 样式：Stylelint standard + BEM + 禁止硬编码颜色/间距。
+- 提交：Conventional Commits。
+- 架构边界：ESLint 管正确性与导入方向，后续接 `import-x/no-restricted-paths`。
+- 函数粒度：单一职责、单一抽象层级、复杂度与长度阈值，见函数拆分规范。
+
+## 每个子仓必备
+
+所有子仓必须有：
+
+```text
+<repo>/
+├── eslint.config.mjs        # 引用 @scope/config/lint/eslint
+├── lint-staged.config.mjs   # 引用 @scope/config/lint-staged
+└── package.json             # lint / lint:fix / format / prepare
+```
+
+有 `.vue/.css/.scss/.less` 的子仓额外需要：
+
+```text
+├── stylelint.config.mjs     # 引用 @scope/config/lint/stylelint
+├── .stylelintignore
+└── package.json             # 额外 lint:style / lint:style:fix
+```
+
+`package.json` 必须包含：
+
+```jsonc
+{
+  "scripts": {
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "prepare": "simple-git-hooks",
+  },
+  "devDependencies": {
+    "@scope/config": "^<version>", // 版本以该包 package.json / registry 为准
+    "eslint": "^9",
+    "lint-staged": "^15",
+    "prettier": "^3",
+    "simple-git-hooks": "^2",
+    // 仅在有样式文件时
+    "stylelint": "^16",
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm exec lint-staged",
+  },
+}
+```
+
+新建子仓时执行脚手架脚本（`<command>`）自动补齐；脚本按实际样式文件决定是否启用 Stylelint。
+
+## 规则范围
+
+| 工具        | 负责                                              | 不管             |
+| ----------- | ------------------------------------------------- | ---------------- |
+| ESLint      | 正确性、TS 严格规则、Vue 规则、导入顺序、架构边界 | 空格、引号、换行 |
+| Prettier    | 缩进、引号、行宽、尾逗号                          | 代码正确性       |
+| Stylelint   | BEM、`!important`、`max-specificity`、token 使用  | 组件逻辑         |
+| lint-staged | 只跑 staged 文件，自动修复                        | 全量检查         |
+
+严格项：
+
+- `@typescript-eslint/no-explicit-any: error`
+- `@typescript-eslint/consistent-type-imports: error`
+- `eqeqeq`、`no-var`、`prefer-const`、`no-implicit-coercion`
+- `vue/multi-word-component-names`、`vue/component-name-in-template-casing`
+- `declaration-no-important`、`selector-max-specificity`、`max-nesting-depth` 等 Stylelint 阈值以共享配置包的 Stylelint 预设为准
+- 颜色/间距/字号/圆角/阴影必须用设计 token（`var(--<token>-*)`）
+
+豁免：
+
+- 生成文件、`dist`、`out`、`coverage`、`node_modules` 不检查。
+- 配置文件、脚本、测试允许 `console`，关闭导入顺序。
+- `tokens.css` 允许原始色值（它是 token 源）。
+- Nest 空模块允许空类。
+
+## 项目元信息
+
+- 项目说明（`description`）与版本（`version`）只以各自 `package.json` 为准。
+- 代码、文档、UI、OpenAPI 需要展示时从 `package.json` 读取或派生，不得硬编码。
+- 调整说明或版本只改 `package.json`，并重新生成依赖它的产物（如 OpenAPI 文档）。
+- 例外：测试夹具中的版本字符串、`package.json` 自身的元数据字段。
+
+## 提交前校验
+
+- 每个子仓 `.git/hooks/pre-commit` 由 `simple-git-hooks` 安装。
+- 提交时只对 staged 文件执行：
+  1. `eslint --fix`
+  2. `stylelint --fix`
+  3. `prettier --write`
+- 有任何未修复错误则提交失败；warnings 不阻塞，但应清零。
+- 新增子仓后执行一次 `pnpm install` 或 `pnpm -r exec simple-git-hooks` 安装 hook。
+
+## CI 门禁
+
+项目应提供本地聚合校验命令（`<command>`），至少覆盖：
+
+- 全量格式检查
+- 根 lint 与各子仓 lint / ci
+- 各类测试
+- 规则校验
+- 仓库结构检查
+
+也可单独执行：
+
+```bash
+pnpm lint          # 并行跑所有子仓
+pnpm typecheck
+pnpm test
+<rules-test-command>
+pnpm format:check
+```
+
+- 全量 lint 必须 0 error；warning 应清零。
+- 格式化只检查，不在 CI 自动改写。
+
+## 禁止
+
+- 子仓没有 `eslint.config.mjs` / `lint-staged.config.mjs`；有样式文件却没有 Stylelint 配置。
+- 用 `eslint-disable` 绕过错误而不说明原因；确需豁免时写具体规则与原因。
+- 在 lint-staged 之外手工跳过 hook（`--no-verify`）后直接推送。
+- 把 Prettier 规则塞进 ESLint 形成双重报错。
+
+## 检查清单
+
+- [ ] 子仓有 `eslint.config.mjs`、`lint-staged.config.mjs`
+- [ ] 有样式文件的子仓有 `stylelint.config.mjs`、`.stylelintignore`
+- [ ] `package.json` 有 lint / lint:fix / format / prepare；有样式文件时额外有 lint:style
+- [ ] 项目说明与版本来自 `package.json`，无硬编码
+- [ ] `simple-git-hooks` 已安装，`pre-commit` 可执行
+- [ ] lint / typecheck / test 通过
+- [ ] 无遗留 `eslint-disable` 或无原因豁免
