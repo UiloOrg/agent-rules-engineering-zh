@@ -126,7 +126,7 @@ description: '在改包结构、子仓边界、Launcher/子应用运行时边界
 
 - **根仓/父仓开发**：根仓是完整 workspace 唯一规则源；使用 `uilo-subrepo sync --recursive` 同步规则与代码子仓，并排除代码子仓内规则路径；子仓在母仓内不初始化规则工作树。
 - **独立 clone 子仓**：按仓库 `BOOTSTRAP.md` 执行安装与 `pnpm subrepo:sync`，`uilo-subrepo` 按权限逐项初始化公开/私有规则子仓。
-- **子仓提交**：只提交 `.gitmodules`/gitlink 真实指针变更；纯 gitlink 更新由受信任自动化直接推送 `main` 并校验仅含 `160000` 变更，不走 PR；禁止提交软链。
+- **子仓提交**：只提交 `.gitmodules`/gitlink 真实指针变更；所有 gitlink 指针更新统一走 PR（PR 仅含 `160000` 变更），不直接推送 `main`；仅 `OrganizationAdmin` 紧急绕过且必须留痕审计，自动化不得使用 admin 绕过；禁止提交软链。
 - **权限与告警**：未设置 `update = none` 的非公开子仓库由 `uilo-subrepo` 检测并告警；无权限私有/定制条目跳过，网络异常不缓存为无权限。
 - **父仓专属主题**：仅按权限挂载到根仓、聚合子仓等使用方，叶子子仓不默认挂载；新增规则仓先登记 `.gitmodules` 与 gitlink，再同步使用方。
 - **注册完整性**：每个公开规则主题 submodule 必须对应注册 `docs/agents.custom/<theme>` 与 `docs/agents.custom/private`（`update = none`）；workspace 母仓必须包含所有子仓依赖的公共与定制规则主题，由规则校验阻断缺失。
@@ -160,7 +160,7 @@ pnpm exec uilo-agents-md build
 
 - 根仓记录二级子模块；聚合子仓记录三级子模块；规则初始化通过父仓保留初始化脚本或 `uilo-subrepo sync --recursive`，公开规则正常 checkout，私有/定制 `update = none` 按权限逐项初始化。
 - 子模块初始化后 HEAD 为 detached：进入子仓修改前先 `git checkout main`；`.gitmodules` 已为每个子模块配置 `branch = main`。
-- 新增或更新子仓后，先提交并推送子仓，再在父仓更新指针；纯 gitlink 更新直接推送 `main` 并校验仅含 `160000` 变更，不走 PR。
+- 新增或更新子仓后，先提交并推送子仓，再在父仓通过 PR 更新指针（PR 仅含 `160000` gitlink 变更）；不直接推送 `main`。
 - 禁止规则软链；母仓内子仓不初始化规则工作树，独立 clone 才按权限同步自身规则子仓。
 - 仓库内文件软链（非规则挂载）必须使用相对路径并指向仓库内目标，禁止绝对路径与指向仓库外；软链目标必须存在、跨平台可解析且在打包/发布产物中保持正确，不能依赖本机临时目录。
 - 默认不执行 `git submodule update --remote`，避免无意升级子仓；需要跟随时单独确认。
